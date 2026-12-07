@@ -10,6 +10,8 @@ export interface SliderProps {
   onValueChange?: (value: number[]) => void;
   onValueCommit?: (value: number[]) => void;
   id?: string;
+  /** Accessible name of the thumb. */
+  label?: string;
   disabled?: boolean;
   className?: string;
   trackClassName?: string;
@@ -23,6 +25,7 @@ export function Slider({
   min = 0,
   max,
   id,
+  label,
   onValueChange,
   onValueCommit,
   disabled = false,
@@ -88,7 +91,7 @@ export function Slider({
             "block w-4 h-4 rounded-full border-2 border-accent bg-toggle-knob shadow-raised transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
             thumbClassName,
           )}
-          aria-label={`Thumb ${idx + 1}`}
+          aria-label={label ?? `Thumb ${idx + 1}`}
         />
       ))}
     </SliderPrimitive.Root>

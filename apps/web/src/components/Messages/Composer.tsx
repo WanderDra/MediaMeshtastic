@@ -18,10 +18,12 @@ import {
   wireToDisplayOffset,
 } from "@core/messaging/mentions.ts";
 import { cn } from "@core/utils/cn.ts";
-import { SendIcon, SmileIcon } from "lucide-react";
+import { ImagePlusIcon, SendIcon, SmileIcon } from "lucide-react";
 import {
+  type ChangeEvent,
   type FormEvent,
   type KeyboardEvent,
+  type ReactNode,
   type Ref,
   useEffect,
   useEffectEvent,
@@ -56,6 +58,14 @@ export interface ComposerMentions {
   readonly name: MentionName;
 }
 
+/** A photo going with the message. */
+export interface ComposerAttachment {
+  /** Shown above the field (see `ImageAttachment`). */
+  readonly preview: ReactNode;
+  /** Compressed and ready: Send works without any text. */
+  readonly ready: boolean;
+}
+
 export interface ComposerProps {
   /** Accessible name, e.g. "Message Primary". */
   label: string;
@@ -82,6 +92,10 @@ export interface ComposerProps {
    * the reply). Called only while replying.
    */
   onTapback: (emoji: string) => void;
+  /** Called with a picked image; omit to offer no photo button. */
+  onPickImage?: (file: File) => void;
+  /** The attached photo; the text is sent as its caption. */
+  attachment?: ComposerAttachment;
   /** Narrow layout: pill field, round send button. */
   touch?: boolean;
   ref?: Ref<HTMLTextAreaElement>;
@@ -105,6 +119,10 @@ const MAX_HEIGHT_PX = 160;
  * `applyComposerEdit`). A mention is all or nothing: Backspace takes the
  * whole of it, and typing inside one turns it into plain text. The
  * counter counts the bytes that will be sent.
+ *
+ * With `onPickImage`, a photo button picks an image; the caller compresses
+ * it and passes it back as `attachment`, shown above the field. The text
+ * then goes as the photo's caption, and Send works without any.
  */
 export const Composer = ({
   label,
@@ -119,6 +137,8 @@ export const Composer = ({
   onCancelReply,
   emoji,
   onTapback,
+  onPickImage,
+  attachment,
   touch = false,
   ref,
 }: ComposerProps) => {
@@ -129,8 +149,11 @@ export const Composer = ({
   const tapbackId = useId();
   const mentionListId = useId();
   const field = useRef<HTMLTextAreaElement | null>(null);
+  const fileInput = useRef<HTMLInputElement | null>(null);
   const status = composerStatus(value);
-  const canSend = status.canSend && !disabled;
+  const canSend =
+    !disabled &&
+    (attachment ? attachment.ready && !status.over : status.canSend);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   // "Send as tapback" starts on for each reply, and survives a rename.
@@ -332,6 +355,16 @@ export const Composer = ({
     send();
   };
 
+  const onFilePicked = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    // Cleared, so picking the same file again still reports it.
+    event.target.value = "";
+    if (file && onPickImage) {
+      onPickImage(file);
+      field.current?.focus();
+    }
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // Safari reports the Enter that confirms a composition with keyCode 229.
     const isComposing =
@@ -421,6 +454,7 @@ export const Composer = ({
           onCancel={onCancelReply}
         />
       ) : null}
+      {attachment?.preview}
       <div
         className={cn(
           "flex items-center gap-2",
@@ -549,6 +583,28 @@ export const Composer = ({
               <SmileIcon aria-hidden="true" className="size-5" />
             </button>
           </EmojiPickerPopover>
+          {onPickImage ? (
+            <>
+              <input
+                ref={fileInput}
+                type="file"
+                accept="image/*"
+                hidden
+                tabIndex={-1}
+                onChange={onFilePicked}
+              />
+              <button
+                type="button"
+                aria-label={t("image.attach")}
+                title={touch ? undefined : t("image.attach")}
+                disabled={disabled}
+                onClick={() => fileInput.current?.click()}
+                className="relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted pointer-coarse:touch-target hover:bg-raised hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <ImagePlusIcon aria-hidden="true" className="size-5" />
+              </button>
+            </>
+          ) : null}
         </div>
         <button
           type="submit"

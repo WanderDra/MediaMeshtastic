@@ -360,9 +360,13 @@ export const MessageList = ({
         if (announce) {
           for (const e of appended) {
             if (e.kind === "message" && !e.thread.outgoing) {
+              const { image, message } = e.thread;
               pendingAnnounce.current.push({
-                from: e.thread.message.from,
-                text: e.thread.message.text,
+                from: message.from,
+                // A photo's caption is only known once it's all in.
+                text: image
+                  ? [t("image.alt"), message.text].filter(Boolean).join(": ")
+                  : message.text,
               });
             }
           }
@@ -380,7 +384,7 @@ export const MessageList = ({
     }
     metrics.current = metricsOf(el);
     atBottom.current = isAtBottom(metrics.current);
-  }, [keys, entries, announce, flushAnnouncements]);
+  }, [keys, entries, announce, flushAnnouncements, t]);
 
   // Bubbles grow (reactions, delivery line) and the list shrinks (reply
   // strip, a growing composer) without new messages: stay at the bottom.

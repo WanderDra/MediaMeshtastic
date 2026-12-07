@@ -110,6 +110,8 @@ export interface MessagingActions {
   ): Promise<Result<ToggleReactionOutcome, SendTextError>>;
   /** Sends a failed message or reaction again. */
   retry(id: number): Promise<Result<number, SendTextError>>;
+  /** A held message by packet id, with its current delivery state. */
+  getMessage(id: number): Message | undefined;
   markRead(key: ConversationKey): void;
 }
 
@@ -126,6 +128,7 @@ export function useMessagingActions(): MessagingActions {
         sendReaction: notConnected,
         toggleReaction: notConnected,
         retry: notConnected,
+        getMessage: () => undefined,
         markRead: () => {},
       };
     }
@@ -135,6 +138,7 @@ export function useMessagingActions(): MessagingActions {
       sendReaction: (input) => chat.sendReaction(input),
       toggleReaction: (input) => chat.toggleReaction(input),
       retry: (id) => chat.retry(id),
+      getMessage: (id) => chat.getMessage(id),
       markRead: (key) => chat.markRead(key),
     };
   }, [client]);

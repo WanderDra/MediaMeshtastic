@@ -2,6 +2,13 @@ import { ConfirmDialog } from "@components/UI/ConfirmDialog.tsx";
 import { useToast } from "@core/hooks/useToast.ts";
 import { useDraft, useMessagingActions, useThread } from "@core/kmp/hooks";
 import {
+  createImageAssembler,
+  encodeImageParts,
+  imagePreviewText,
+  newImageId,
+} from "@core/messaging/imageMessage.ts";
+import { imagePartGate, sendImageParts } from "@core/messaging/imageSend.ts";
+import {
   type MentionName,
   mentionsToText,
   NO_MENTION_NAMES,
@@ -12,16 +19,24 @@ import { excerpt, type ThreadMessage } from "@core/messaging/thread.ts";
 import type { TracerouteView } from "@core/messaging/tracerouteView.ts";
 import type { Types } from "@core/protobuf.ts";
 import type { ConversationKey, Message } from "@core/storage/types.ts";
+import { useAppStore } from "@core/stores";
 import type { LoRaSignalSettings } from "@core/utils/signalQuality.ts";
 import { formatClockTime, formatDayLabel } from "@core/utils/timeFormat.ts";
 import { Result } from "better-result";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Composer, type ComposerMentions } from "./Composer.tsx";
+import {
+  Composer,
+  type ComposerAttachment,
+  type ComposerMentions,
+} from "./Composer.tsx";
 import { DeliveryDetailsDialog } from "./DeliveryDetailsDialog.tsx";
+import { ImageAttachment } from "./ImageAttachment.tsx";
+import { ImageCompressionDialog } from "./ImageCompressionDialog.tsx";
 import type { MentionSuggestion } from "./MentionSuggestions.tsx";
 import type { BubbleSender } from "./MessageBubble.tsx";
 import { MessageList, type MessageListHandlers } from "./MessageList.tsx";
+import { useCompressedImage, useImageSource } from "./useCompressedImage.ts";
 import { useEmojiPrefs } from "./useEmoji.ts";
 
 export interface ConversationThreadProps {
@@ -106,10 +121,24 @@ export const ConversationThread = ({
     draftText.current = draft.text;
   }, [draft.text]);
 
+  // The attached photo, compressed with the saved settings.
+  const [photo, setPhoto] = useState<File | undefined>(undefined);
+  const [photoSettingsOpen, setPhotoSettingsOpen] = useState(false);
+  const compression = useAppStore((s) => s.imageCompression);
+  const setCompression = useAppStore((s) => s.setImageCompression);
+  const photoSource = useImageSource(photo);
+  const compressed = useCompressedImage(photoSource, compression);
+
   const isDm = conversation.kind === "direct";
+  // Each photo's parts fold into one bubble.
+  const [assembleImages] = useState(createImageAssembler);
+  const threads = useMemo(
+    () => assembleImages(messages),
+    [assembleImages, messages],
+  );
   const entries = useMemo(
-    () => buildTimeline(messages, traceroutes),
-    [messages, traceroutes],
+    () => buildTimeline(threads, traceroutes),
+    [threads, traceroutes],
   );
   // The dialog follows the live message, so its status updates in place.
   const details = useMemo(
@@ -128,6 +157,23 @@ export const ConversationThread = ({
     (id: number) => {
       void actions.retry(id).then((result) => {
         if (Result.isError(result)) {
+          failToast(t("thread.retryFailed"));
+        }
+      });
+    },
+    [actions, failToast, t],
+  );
+  // A photo's failed parts go again one at a time, paced like a send.
+  const retryParts = useCallback(
+    (ids: readonly number[]) => {
+      void Promise.all(
+        ids.map((id) => imagePartGate.schedule(() => actions.retry(id))),
+      ).then((results) => {
+        if (
+          results.some(
+            (result) => result !== undefined && Result.isError(result),
+          )
+        ) {
           failToast(t("thread.retryFailed"));
         }
       });
@@ -159,7 +205,9 @@ export const ConversationThread = ({
           name: thread.outgoing
             ? t("reply.yourself")
             : nameOf(thread.message.from),
-          text: thread.message.text,
+          text: thread.image
+            ? imagePreviewText(thread.message.text)
+            : thread.message.text,
         });
         composerRef.current?.focus();
       },
@@ -176,9 +224,25 @@ export const ConversationThread = ({
           .then(() => toast({ title: t("thread.copied") }))
           .catch(() => failToast(t("thread.copyFailed")));
       },
-      deliveryDetails: (thread: ThreadMessage) =>
-        setDetailsKey(messageKey(thread.message)),
-      retry: (thread: ThreadMessage) => retry(thread.message.id),
+      deliveryDetails: (thread: ThreadMessage) => {
+        // A photo's status is its failed part's, when one failed.
+        const failedPart = thread.image?.failedIds[0];
+        setDetailsKey(
+          messageKey(
+            failedPart === undefined
+              ? thread.message
+              : { id: failedPart, from: thread.message.from },
+          ),
+        );
+      },
+      retry: (thread: ThreadMessage) => {
+        const failedParts = thread.image?.failedIds ?? [];
+        if (failedParts.length > 0) {
+          retryParts(failedParts);
+        } else {
+          retry(thread.message.id);
+        }
+      },
       retryReaction: retry,
       ...(onOpenNode ? { openNode: onOpenNode } : {}),
     }),
@@ -190,6 +254,7 @@ export const ConversationThread = ({
       failToast,
       toast,
       retry,
+      retryParts,
       t,
     ],
   );
@@ -198,7 +263,56 @@ export const ConversationThread = ({
     [mentionCandidates, mentionName],
   );
 
+  const sendPhoto = (caption: string, jpeg: Uint8Array) => {
+    const sentReply = reply;
+    const sentPhoto = photo;
+    const parts = encodeImageParts({ jpeg, caption, imageId: newImageId() });
+    draft.clear();
+    draftText.current = "";
+    setReply(undefined);
+    setPhoto(undefined);
+    void sendImageParts(
+      parts,
+      {
+        // The reply rides on the first part, which anchors the photo.
+        send: (text, index) =>
+          actions.sendText({
+            text,
+            destination,
+            channel,
+            ...(index === 0 && sentReply ? { replyId: sentReply.id } : {}),
+          }),
+        retry: (id) => actions.retry(id),
+        getMessage: (id) => actions.getMessage(id),
+      },
+      { gate: imagePartGate },
+    ).then((result) => {
+      if (result.queued === 0) {
+        // Nothing went out: give it all back, unless something else is
+        // being written by now.
+        if (draftText.current === "") {
+          draft.setText(caption);
+          setPhoto((current) => current ?? sentPhoto);
+          if (sentReply) {
+            setReply((current) => current ?? sentReply);
+          }
+        }
+        failToast(t("thread.imageSendFailed"));
+      } else if (result.error !== undefined) {
+        failToast(t("thread.imageIncomplete"));
+      } else if (result.failed > 0) {
+        failToast(t("thread.imagePartsFailed"));
+      }
+    });
+  };
+
   const send = (text: string) => {
+    if (photo) {
+      if (compressed.status === "ready") {
+        sendPhoto(text, compressed.image.jpeg);
+      }
+      return;
+    }
     const sentReply = reply;
     draft.clear();
     draftText.current = "";
@@ -242,6 +356,21 @@ export const ConversationThread = ({
     () => loadOlder().then((older) => older.length),
     [loadOlder],
   );
+
+  const photoAttachment: ComposerAttachment = {
+    preview: (
+      <ImageAttachment
+        state={compressed}
+        caption={draft.text}
+        onOpenSettings={() => setPhotoSettingsOpen(true)}
+        onRemove={() => {
+          setPhoto(undefined);
+          composerRef.current?.focus();
+        }}
+      />
+    ),
+    ready: compressed.status === "ready",
+  };
 
   return (
     <>
@@ -303,7 +432,17 @@ export const ConversationThread = ({
             setReply(undefined);
           }
         }}
+        onPickImage={setPhoto}
+        {...(photo ? { attachment: photoAttachment } : {})}
         touch={touch}
+      />
+      <ImageCompressionDialog
+        open={photoSettingsOpen && photo !== undefined}
+        onOpenChange={setPhotoSettingsOpen}
+        source={photoSource}
+        caption={draft.text}
+        settings={compression}
+        onSave={setCompression}
       />
       <DeliveryDetailsDialog
         message={details?.message}

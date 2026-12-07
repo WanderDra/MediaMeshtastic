@@ -31,6 +31,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { DeliveryStatus } from "./DeliveryStatus.tsx";
+import { MessageImage } from "./MessageImage.tsx";
 import { MessageText } from "./MessageText.tsx";
 import { ReactionChips } from "./ReactionChips.tsx";
 import { ReplyQuote, type ReplyQuoteView } from "./ReplyQuote.tsx";
@@ -368,13 +369,24 @@ export const MessageBubble = memo(function MessageBubble({
   ) : null;
 
   const text = (
-    <MessageText
-      text={message.text}
-      mentionName={mentionName}
-      {...(handlers.openNode ? { onOpenNode: handlers.openNode } : {})}
-      {...(myNodeNum === undefined ? {} : { myNodeNum })}
-      outgoing={outgoing}
-    />
+    <>
+      {thread.image ? (
+        <MessageImage
+          image={thread.image}
+          outgoing={outgoing}
+          {...(sender ? { senderName: sender.name } : {})}
+        />
+      ) : null}
+      {thread.image && !message.text ? null : (
+        <MessageText
+          text={message.text}
+          mentionName={mentionName}
+          {...(handlers.openNode ? { onOpenNode: handlers.openNode } : {})}
+          {...(myNodeNum === undefined ? {} : { myNodeNum })}
+          outgoing={outgoing}
+        />
+      )}
+    </>
   );
 
   // The bubble with the reply button beside it on the open side,

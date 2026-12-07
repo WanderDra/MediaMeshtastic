@@ -169,7 +169,10 @@
     "hopsUnknown": "? hops",
     "announceMany_one": "{{count}} new message",
     "announceMany_other": "{{count}} new messages",
-    "copyFailed": "Couldn't copy the text"
+    "copyFailed": "Couldn't copy the text",
+    "imageSendFailed": "Photo not sent",
+    "imageIncomplete": "Photo not fully sent: the radio stopped taking messages partway",
+    "imagePartsFailed": "Some parts of the photo weren't delivered. Select Retry on it to send them again."
   },
   "bubble": {
     "reactOrReply": "React or reply",
@@ -327,5 +330,36 @@
     "suggestions": "Mention a node",
     "mentionsYou": "Mentions you",
     "sidebarMention": "Mentions you"
+  },
+  "image": {
+    "attach": "Attach photo",
+    "attached": "Photo",
+    "previewAlt": "Photo to send, as compressed",
+    "compressing": "Compressing…",
+    "summary_one": "{{size}} · {{width}} × {{height}} px · {{count}} message",
+    "summary_other": "{{size}} · {{width}} × {{height}} px · {{count}} messages",
+    "unreadable": "This file can't be opened as an image.",
+    "tooLarge": "Doesn't fit the size limit even at the smallest size. Raise the limit in compression settings.",
+    "settings": "Photo compression settings",
+    "remove": "Remove photo",
+    "settingsTitle": "Photo compression",
+    "settingsDescription": "Photos are sent as JPEG, split into text messages of up to 200 bytes each. A smaller photo arrives sooner and uses less airtime; a larger one keeps more detail. These settings apply to every conversation.",
+    "previewStats": "{{size}} · {{width}} × {{height}} px · quality {{quality}}",
+    "previewParts_one": "{{count}} message · about {{time}} to send",
+    "previewParts_other": "{{count}} messages · about {{time}} to send",
+    "maxSize": "Maximum size",
+    "maxSizeDescription": "The largest the compressed photo can be. Each message carries about 138 bytes of it, so a bigger photo takes more messages.",
+    "maxResolution": "Maximum resolution",
+    "maxResolutionDescription": "The longest side of the photo, in pixels. Fewer pixels leave more of the size for detail.",
+    "pixels": "{{value}} px",
+    "resetDefaults": "Reset to defaults",
+    "cancel": "Cancel",
+    "save": "Save",
+    "alt": "Photo",
+    "altFrom": "Photo from {{name}}",
+    "receiving": "Receiving photo",
+    "sending": "Sending photo",
+    "progress": "{{received}} of {{total}} parts",
+    "invalid": "This photo can't be shown: its parts don't fit together."
   }
 }

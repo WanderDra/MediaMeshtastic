@@ -1013,6 +1013,14 @@ export class ChatClient {
   }
 
   /**
+   * A message held in memory by packet id, with its current delivery
+   * state; undefined once pruned or never loaded.
+   */
+  getMessage(id: number): Message | undefined {
+    return this.store.getMessage(id);
+  }
+
+  /**
    * Sends a failed message (or reaction) of mine again with the same text,
    * reply and conversation. The failed copy is replaced by the new packet.
    */

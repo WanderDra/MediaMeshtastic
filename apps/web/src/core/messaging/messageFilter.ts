@@ -1,4 +1,5 @@
 import { Result } from "better-result";
+import { isImagePart } from "./imageMessage.ts";
 import type { ThreadMessage } from "./thread.ts";
 
 /**
@@ -173,7 +174,8 @@ export const filterAppliesTo = (state: FilterState, key: string): boolean =>
 
 /**
  * Whether a message arriving in conversation `key` is filtered: incoming
- * text only, never my own.
+ * text only, never my own. Parts of a photo aren't text to match: their
+ * base64 could hit a word and leave the photo with a hole.
  */
 export const shouldFilterIncoming = (
   state: FilterState,
@@ -183,6 +185,7 @@ export const shouldFilterIncoming = (
 ): boolean =>
   message.from !== myNodeNum &&
   filterAppliesTo(state, key) &&
+  !isImagePart(message.text) &&
   isFiltered(message.text, state.matcher);
 
 export interface ThreadFilterResult {
@@ -215,7 +218,11 @@ export const applyThreadFilter = (
   let filtered = 0;
   const messages: ThreadMessage[] = [];
   for (const item of thread) {
-    if (item.outgoing || !isFiltered(item.message.text, options.matcher)) {
+    if (
+      item.outgoing ||
+      isImagePart(item.message.text) ||
+      !isFiltered(item.message.text, options.matcher)
+    ) {
       messages.push(item);
       continue;
     }

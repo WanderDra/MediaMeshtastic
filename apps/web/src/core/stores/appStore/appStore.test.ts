@@ -1,3 +1,4 @@
+import { DEFAULT_IMAGE_COMPRESSION } from "@core/messaging/imageCompression.ts";
 import { defaultMapLayerSettings } from "@core/nodes/mapLayers.ts";
 import type { RasterSource } from "@core/stores/appStore/types.ts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -257,7 +258,7 @@ describe("AppStore – node list sorts", () => {
   it("migrates a version 0 store: raster sources kept, sorts defaulted", async () => {
     seed({ rasterSources: [makeRaster({ title: "old" })] }, 0);
     const { useAppStore, CURRENT_STORE_VERSION } = await hydratedStore(true);
-    expect(CURRENT_STORE_VERSION).toBe(3);
+    expect(CURRENT_STORE_VERSION).toBe(4);
     const state = useAppStore.getState();
     expect(state.rasterSources.map((raster) => raster.title)).toEqual(["old"]);
     expect(state.nodeListSorts.nodes.key).toBe("lastHeard");
@@ -310,6 +311,7 @@ describe("migrateAppData", () => {
       mapLayers: defaultMapLayerSettings,
       lastConversations: {},
       reopenLastConversation: true,
+      imageCompression: DEFAULT_IMAGE_COMPRESSION,
       rasterSources: [makeRaster({ title: "ok" })],
     });
     expect(migrateAppData(null, 0)).toEqual({});
@@ -458,5 +460,21 @@ describe("AppStore – map layers", () => {
       visibility: { ...defaultMapLayerSettings.visibility, heatmap: true },
       heatmapMode: "density",
     });
+  });
+
+  it("keeps the photo compression settings across reloads", async () => {
+    {
+      const { useAppStore } = await hydratedStore(false);
+      useAppStore
+        .getState()
+        .setImageCompression({ maxBytes: 2048, maxDimension: 240 });
+    }
+    {
+      const { useAppStore } = await hydratedStore(false);
+      expect(useAppStore.getState().imageCompression).toEqual({
+        maxBytes: 2048,
+        maxDimension: 240,
+      });
+    }
   });
 });

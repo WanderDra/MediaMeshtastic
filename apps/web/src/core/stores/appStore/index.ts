@@ -11,6 +11,11 @@ import {
   recordEmojiUse,
 } from "@core/emoji/frequency.ts";
 import {
+  DEFAULT_IMAGE_COMPRESSION,
+  type ImageCompressionSettings,
+  parseImageCompression,
+} from "@core/messaging/imageCompression.ts";
+import {
   defaultMapLayerSettings,
   type MapLayerSettings,
   parseMapLayerSettings,
@@ -42,8 +47,9 @@ const IDB_KEY_NAME = "meshtastic-app-store";
  * 2: adds emojiFrequency and skinToneIndex, the emoji picker's memory.
  * 3: adds mapLayers, the map's layer choices, lastConversations and
  *    reopenLastConversation.
+ * 4: adds imageCompression, the size and resolution photos are sent at.
  */
-export const CURRENT_STORE_VERSION = 3;
+export const CURRENT_STORE_VERSION = 4;
 
 export type AppData = {
   // Persisted data
@@ -60,6 +66,8 @@ export type AppData = {
   lastConversations: LastConversations;
   /** Messages reopens the last conversation; off clears and stops recording. */
   reopenLastConversation: boolean;
+  /** How photos are compressed before sending; always persisted. */
+  imageCompression: ImageCompressionSettings;
 };
 
 export interface AppState extends AppData {
@@ -92,6 +100,7 @@ export interface AppState extends AppData {
     conversation: LastConversation,
   ) => void;
   setReopenLastConversation: (reopen: boolean) => void;
+  setImageCompression: (settings: ImageCompressionSettings) => void;
 }
 
 export const deviceStoreInitializer: StateCreator<AppState> = (set, _get) => ({
@@ -103,6 +112,7 @@ export const deviceStoreInitializer: StateCreator<AppState> = (set, _get) => ({
   mapLayers: defaultMapLayerSettings,
   lastConversations: {},
   reopenLastConversation: true,
+  imageCompression: DEFAULT_IMAGE_COMPRESSION,
   commandPaletteOpen: false,
   connectionsDrawer: { open: false, view: "list" },
   nodeNumToBeRemoved: 0,
@@ -193,6 +203,9 @@ export const deviceStoreInitializer: StateCreator<AppState> = (set, _get) => ({
         : { reopenLastConversation: false, lastConversations: {} },
     );
   },
+  setImageCompression: (settings) => {
+    set(() => ({ imageCompression: parseImageCompression(settings) }));
+  },
 });
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -236,6 +249,7 @@ export const migrateAppData = (
     mapLayers: parseMapLayerSettings(persisted.mapLayers),
     lastConversations: parseLastConversations(persisted.lastConversations),
     reopenLastConversation: persisted.reopenLastConversation !== false,
+    imageCompression: parseImageCompression(persisted.imageCompression),
     ...(Array.isArray(persisted.rasterSources)
       ? { rasterSources: parseRasterSources(persisted.rasterSources, []) }
       : {}),
@@ -262,6 +276,7 @@ const mergeAppData =
       mapLayers: parseMapLayerSettings(persisted.mapLayers),
       lastConversations: parseLastConversations(persisted.lastConversations),
       reopenLastConversation: persisted.reopenLastConversation !== false,
+      imageCompression: parseImageCompression(persisted.imageCompression),
       ...(withRasterSources
         ? {
             rasterSources: parseRasterSources(
@@ -292,6 +307,7 @@ const persistOptions: PersistOptions<AppState, Partial<AppData>> = {
     mapLayers: s.mapLayers,
     lastConversations: s.lastConversations,
     reopenLastConversation: s.reopenLastConversation,
+    imageCompression: s.imageCompression,
   }),
   migrate: migrateAppData,
   merge: mergeAppData(persistApps),

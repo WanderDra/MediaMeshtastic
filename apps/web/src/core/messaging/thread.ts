@@ -1,5 +1,6 @@
 import type { Message, Reaction } from "@core/storage/types.ts";
 import { type DeliveryState, deriveDeliveryState } from "./deliveryState.ts";
+import { IMAGE_EXCERPT, type ImageView, isImagePart } from "./imageMessage.ts";
 import { mentionTokenRegex } from "./mentions.ts";
 import {
   aggregateReactions,
@@ -32,6 +33,11 @@ export interface ThreadMessage {
   readonly delivery?: DeliveryState;
   /** Matches the message filter; shown only because the user revealed it. */
   readonly filtered?: boolean;
+  /**
+   * A photo whose parts were folded into this bubble (see
+   * `createImageAssembler`); `message.text` is then its caption.
+   */
+  readonly image?: ImageView;
 }
 
 export const DEFAULT_EXCERPT_LENGTH = 80;
@@ -39,12 +45,15 @@ export const DEFAULT_EXCERPT_LENGTH = 80;
 /**
  * A one-line preview of `text`: whitespace collapsed, cut at
  * `maxLength` code points (not UTF-16 units, so emoji aren't split) with an
- * ellipsis.
+ * ellipsis. A part of a photo previews as a camera.
  */
 export const excerpt = (
   text: string,
   maxLength: number = DEFAULT_EXCERPT_LENGTH,
 ): string => {
+  if (isImagePart(text)) {
+    return IMAGE_EXCERPT;
+  }
   const line = text.replace(/\s+/gu, " ").trim();
   const chars = [...line];
   if (chars.length <= maxLength) {
